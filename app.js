@@ -715,3 +715,181 @@ document.addEventListener('DOMContentLoaded',()=>{
 
   console.log('[StMargaret v4.3 RESTORED] API:',API_URL);
 });
+/* ═══════════════════════════════════════════════════════
+   HOME PAGE LOGIC (Emergent-style form, no page switch)
+═══════════════════════════════════════════════════════ */
+var emAnonOn = false;
+
+var EM_TOPICS = {
+  'Academic':          ['Homework Pressure','Examination Stress','Marks Dispute','Classroom Teaching Quality','Doubt Clearing Support','Syllabus Concern','Grading Issue','Study Material Problem'],
+  'Teacher Behaviour': ['Teaching Methodology','Favouritism / Bias','Harsh Behaviour','Misconduct','Absenteeism','Attitude Issue','Lack of Support'],
+  'Infrastructure':    ['Washroom Cleanliness','Drinking Water Quality','Smart Board / Projector Issue','Furniture Damage','Electricity Problem','Fan / AC Issue','Classroom Condition','Library Issue'],
+  'Discipline':        ['Student Misconduct','Bullying','Fighting','Harassment','Abuse / Serious Concern','Ragging','Uniform Violation'],
+  'Transport':         ['Bus Delay','Driver Behaviour','Route Problem','Safety Concern','Bus Condition','Overcrowding'],
+  'Administration':    ['Fee Issue','Office Behaviour','ID Card Problem','Document Delay','Certificate Issue','Timetable Issue'],
+  'Suggestion':        ['School Improvement','Event Suggestion','Academic Suggestion','Facility Suggestion','Policy Suggestion','Sports / Activity Suggestion']
+};
+var EM_PTOPICS = ['Teaching Methodology','Favouritism / Bias','Harsh Behaviour','Misconduct','Absenteeism','Attitude Issue','Lack of Support','Bullying','Harassment','Abuse / Serious Concern','Ragging','Safety Concern'];
+var EM_PCATS   = ['Teacher Behaviour'];
+
+function emUpdateTopics() {
+  var cat = document.getElementById('em-cat').value;
+  var sel = document.getElementById('em-topic');
+  sel.innerHTML = '<option value="">Select topic…</option>';
+  (EM_TOPICS[cat] || []).forEach(function(t) { var o = document.createElement('option'); o.value = o.textContent = t; sel.appendChild(o); });
+}
+function emUpdateSections() {
+  var cls = document.getElementById('em-class').value;
+  var sel = document.getElementById('em-section');
+  var hasSec = /Class (1[0-2]|[1-9])/.test(cls);
+  sel.innerHTML = hasSec ? '<option>A</option><option>B</option><option>C</option><option>D</option>' : '<option value="N/A">N/A</option>';
+}
+function emUpdateEmailBadge() {
+  var email = document.getElementById('em-email').value.toLowerCase();
+  var b = document.getElementById('em-ebadge');
+  if (!b) return;
+  if (email.includes('@stmargaretsrsecschool.com')) b.innerHTML = '<span class="ebadge eb-school">🏫 School</span>';
+  else if (email.length > 3 && email.includes('@')) b.innerHTML = '<span class="ebadge eb-pub">🌐 Public</span>';
+  else b.innerHTML = '';
+}
+function emUpdateRouting() {
+  var cat = document.getElementById('em-cat').value;
+  var top = document.getElementById('em-topic').value;
+  var cls = document.getElementById('em-class').value;
+  var box = document.getElementById('em-rp');
+  if (!box) return;
+  if (!cat || !top || !cls) { box.style.display = 'none'; return; }
+  var isPri = EM_PCATS.includes(cat) || EM_PTOPICS.includes(top);
+  var name = isPri ? 'Principal' : 'Your Class Coordinator';
+  var reason = isPri ? (cat === 'Teacher Behaviour' ? 'Teacher behaviour → Principal' : 'Sensitive topic → Principal') : 'Class-level concern → Coordinator';
+  var pri = isPri ? 'High' : 'Normal';
+  document.getElementById('rp-name').textContent = name;
+  document.getElementById('rp-reason').textContent = reason;
+  document.getElementById('rp-pri').innerHTML = pri === 'High'
+    ? '<span class="pri-high">High</span>'
+    : '<span class="pri-norm">Normal</span>';
+  box.style.display = 'block';
+}
+function emToggleAnon() {
+  emAnonOn = !emAnonOn;
+  var btn = document.getElementById('em-anon-btn');
+  var ico  = document.getElementById('em-anon-svg');
+  var tit  = document.getElementById('em-anon-tit');
+  var sub  = document.getElementById('em-anon-sub');
+  var nr   = document.getElementById('em-name-row');
+  if (!btn) return;
+  btn.classList.toggle('on', emAnonOn);
+  var ps = document.getElementById('em-pswitch'); if (ps) ps.classList.toggle('on', emAnonOn);
+  var ai = document.getElementById('em-anon-ico'); if (ai) ai.classList.toggle('on', emAnonOn);
+  if (emAnonOn) {
+    if (ico) ico.setAttribute('data-lucide', 'user-check');
+    if (tit) tit.textContent = 'Anonymous Mode ON';
+    if (sub) sub.textContent = 'Your name & phone are hidden';
+    if (nr)  nr.style.display = 'none';
+  } else {
+    if (ico) ico.setAttribute('data-lucide', 'user-x');
+    if (tit) tit.textContent = 'Submit Anonymously';
+    if (sub) sub.textContent = 'Hide your name and phone number';
+    if (nr)  nr.style.display = '';
+  }
+  if (window.lucide) lucide.createIcons();
+}
+function scrollToForm() {
+  var el = document.getElementById('form-section');
+  if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+async function emSubmit() {
+  var cat   = document.getElementById('em-cat').value;
+  var top   = document.getElementById('em-topic').value;
+  var cls   = document.getElementById('em-class').value;
+  var sec   = (document.getElementById('em-section') || {}).value || 'N/A';
+  var msg   = document.getElementById('em-msg').value.trim();
+  var email = document.getElementById('em-email').value.trim();
+  var name  = (document.getElementById('em-name') || {}).value || '';
+  var phone = (document.getElementById('em-phone') || {}).value || '';
+  name = name.trim(); phone = phone.trim();
+  if (!cat || !top || !cls || !msg) { showToast('Please fill all required fields.', 'error'); return; }
+  if (!emAnonOn && !name) { showToast('Please enter your name or enable anonymous mode.', 'error'); return; }
+  if (!emAnonOn && !/^\d{10}$/.test(phone)) { showToast('Phone must be exactly 10 digits.', 'error'); return; }
+  var last = localStorage.getItem(COOLDOWN_KEY);
+  if (last && (Date.now() - parseInt(last)) < COOLDOWN_MS) {
+    var rem = Math.ceil((COOLDOWN_MS - (Date.now() - parseInt(last))) / 60000);
+    showToast('Please wait ' + rem + ' minutes before submitting again.', 'warning'); return;
+  }
+  var btn = document.getElementById('em-sub-btn');
+  var lbl = document.getElementById('em-sub-lbl');
+  var spin = document.getElementById('em-sub-spin');
+  var ico  = document.getElementById('em-sub-ico');
+  btn.disabled = true; if(lbl) lbl.textContent = 'Sending…';
+  if(spin) spin.style.display = 'inline-block'; if(ico) ico.style.display = 'none';
+  try {
+    var ip = await getUserIP();
+    var params = new URLSearchParams({ action:'submit', category:cat, topic:top, class:cls, section:sec, message:msg, email:email,
+      name: emAnonOn ? 'Anonymous' : name, phone: emAnonOn ? '' : phone,
+      anonymous: emAnonOn ? 'yes' : 'no', ipAddress: ip });
+    var res  = await fetch(API_URL, { method: 'POST', body: params });
+    var data = await res.json();
+    if (data.success) {
+      localStorage.setItem(COOLDOWN_KEY, String(Date.now()));
+      var fw = document.getElementById('em-form-wrap');
+      var su = document.getElementById('em-success');
+      if (fw) fw.style.display = 'none';
+      if (su) {
+        su.style.display = 'block';
+        var sm = document.getElementById('em-smsg');
+        var st = document.getElementById('em-stype');
+        if (sm) sm.textContent = (emAnonOn ? 'Your anonymous message' : 'Your feedback') + ' has been routed to ' + (data.assignedName || 'the authority') + '.';
+        if (st) st.textContent = (data.submissionType || 'Public') + ' submission · expect a response soon.';
+        su.scrollIntoView({ behavior: 'smooth' });
+      }
+    } else if (data.cooldown) {
+      localStorage.setItem(COOLDOWN_KEY, String(Date.now()));
+      showToast(data.error || 'Cooldown active.', 'warning');
+    } else throw new Error(data.error || 'Server error');
+  } catch(e) { showToast('Submission failed: ' + e.message, 'error'); }
+  finally {
+    btn.disabled = false;
+    if(lbl) lbl.textContent = 'Submit Feedback';
+    if(spin) spin.style.display = 'none';
+    if(ico) ico.style.display = '';
+  }
+}
+function resetEmForm() {
+  var su = document.getElementById('em-success'); if(su) su.style.display = 'none';
+  var fw = document.getElementById('em-form-wrap'); if(fw) fw.style.display = 'block';
+  ['em-cat','em-topic','em-class','em-msg','em-email','em-name','em-phone'].forEach(function(id) { var el = document.getElementById(id); if(el) el.value=''; });
+  if (emAnonOn) emToggleAnon();
+  var rp = document.getElementById('em-rp'); if(rp) rp.style.display = 'none';
+  var eb = document.getElementById('em-ebadge'); if(eb) eb.innerHTML = '';
+}
+
+/* ── showPage override: body class for dash bg ── */
+var _origShowPage = showPage;
+showPage = function(id) {
+  document.querySelectorAll('.page').forEach(function(p) { p.classList.remove('active'); });
+  var el = document.getElementById('page-' + id);
+  if (el) { el.classList.add('active'); el.classList.add('fade-in'); }
+  S.currentPage = id;
+  var dashPages = ['admin','principal','coordinator'];
+  if (dashPages.includes(id)) document.body.classList.add('dash-mode');
+  else document.body.classList.remove('dash-mode');
+  if (window.lucide) lucide.createIcons();
+};
+
+/* ── Secret /#login route ── */
+window.addEventListener('load', function() {
+  if (window.location.hash === '#login') {
+    showPage('login');
+    history.replaceState(null, '', '/');
+  }
+  // phone filter em form
+  var ph = document.getElementById('em-phone');
+  if (ph) ph.addEventListener('input', function() { ph.value = ph.value.replace(/\D/g,'').slice(0,10); });
+  // smooth anchors
+  document.querySelectorAll('a[href^="#"]').forEach(function(a) {
+    a.addEventListener('click', function(e) {
+      var t = document.querySelector(a.getAttribute('href'));
+      if (t) { e.preventDefault(); t.scrollIntoView({ behavior:'smooth' }); }
+    });
+  });
+});
